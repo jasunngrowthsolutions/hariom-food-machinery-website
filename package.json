@@ -1,0 +1,28 @@
+{
+  "name": "hariom-website",
+  "version": "1.0.0",
+  "description": "Hariom Food Machinery & Tools website",
+  "scripts": {
+    "test": "node tests/site.test.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "single": "vite build && node build/single-file.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "axe-core": "^4.14.1",
+    "chrome-devtools-mcp": "^1.17.0",
+    "lighthouse": "^13.9.1",
+    "vite": "^8.4.6"
+  },
+  "type": "module",
+  "private": "true"
+}

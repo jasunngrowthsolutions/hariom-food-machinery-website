@@ -1,0 +1,18 @@
+import * as K from '../kit.js';
+const { THREE, box, cyl, lathe, pipe, tube, bolts, live, sheet } = K;
+export default function () {
+  const m = K.materials(), M = K.machine({ c: [.32, 1.0, .05], r: 1.78, az: .4, el: .44 }), H = Math.PI / 2;
+  const leg = (a) => { const x = Math.cos(a) * .52 - .3, z = Math.sin(a) * .52; return [box(.08, .72, .08, m.steel, [x, .38, z], [0, -a, 0]), cyl(.075, .04, m.rubber, [x, .02, z])]; };
+  M.part('stand', [0, -.05, 0], [-.7, .4, .3], [.8, 2.35, 3.95, 5.5].map(leg), pipe(.58, .06, .08, m.steel, [-.3, .7, 0], null, 64));
+  M.part('drum', [0, .2, 0], [.2, 1.1, .3], pipe(.6, .85, .02, m.steel, [-.3, 1.17, 0], null, 80), pipe(.635, .05, .06, m.polished, [-.3, 1.6, 0], null, 80), pipe(.615, .04, .03, m.polished, [-.3, .78, 0], null, 80), box(.34, .34, .03, m.steel, [-.3, 1.0, .6]), box(.05, .16, .05, m.dark, [-.12, 1.0, .64]), box(.4, .02, .36, m.steel, [-.3, .8, .74], [.45, 0, 0]), bolts([[-.44, 1.13], [-.44, .87], [-.16, 1.13], [-.16, .87]].map(([x, y]) => [[x, y, .62], [H, 0, 0]]), m.polished));
+  const disc = M.part('plate', [0, .95, 0], [-.3, 1.0, .3]), pl = live(new THREE.Group()); pl.position.set(-.3, .92, 0); disc.add(pl); pl.add(cyl(.55, .03, m.dark, [0, 0, 0], null, { seg: 64 }), ...[0, 1, 2].map((i) => lathe([[0, 0], [.08, .012], [.16, 0]], m.dark, [Math.cos(i * 2.094) * .28, .02, Math.sin(i * 2.094) * .28], null, 24)));
+  M.part('motor', [0, -.05, .1], [-.3, .45, .1], cyl(.17, .36, m.teal, [-.3, .48, 0]), cyl(.185, .04, m.teal, [-.3, .67, 0]), box(.12, .12, .1, m.teal, [-.3, .5, .2]));
+  M.part('water', [-.15, .8, 0], [-.85, 1.75, 0], tube([[-.95, .9, 0], [-.95, 1.68, 0], [-.8, 1.78, 0], [-.6, 1.72, 0]], .025, m.polished), cyl(.05, .06, m.brass, [-.95, 1.35, 0]), box(.12, .02, .03, m.red, [-.95, 1.35, .05]));
+  // the cutter that takes the peeled potatoes
+  M.part('cutter', [.4, 0, 0], [1.2, 1.35, .1], box(.62, .62, .55, m.steel, [1.05, .72, 0]), box(.7, .04, .62, m.steel, [1.05, 1.05, 0]), [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [box(.05, .42, .05, m.steel, [1.05 + a * .26, .22, b * .22])]), pipe(.12, .34, .01, m.polished, [.95, 1.22, 0], [0, 0, .25]), pipe(.15, .03, .04, m.steel, [.99, 1.075, 0]), box(.34, .02, .3, m.steel, [1.05, .5, .38], [.6, 0, 0]), box(.6, .015, .45, m.polished, [1.05, .05, .75]), box(.6, .1, .02, m.polished, [1.05, .09, .975]), box(.6, .1, .02, m.polished, [1.05, .09, .525]), box(.02, .1, .45, m.polished, [.75, .09, .75]), box(.02, .1, .45, m.polished, [1.35, .09, .75]));
+  const fruit = M.part('potato', [0, 1.35, 0], [-.3, 1.4, 0]), skin = m.potato, peeled = m.slice, geos = [1, 2, 3].map((s) => K.lump(.105, s, [1.2, .95, 1])); const pots = Array.from({ length: 17 }, (_, i) => { const p = live(new THREE.Mesh(geos[i % 3], i % 3 ? skin : peeled)); p.castShadow = p.receiveShadow = true; fruit.add(p); return p; });
+  const cut = new K.Pieces(K.wafer(.085, .007), m.chip, 120, { from: [1.05, .42, .5], floor: .06, pile: [1.05, .75], spread: .16, jitter: .14, height: .16 }); M.root.add(cut.mesh);
+  void sheet; M.finish(); let sp = 0, t = 0;
+  const pose = () => pots.forEach((p, i) => { const L = i % 2, a = i * .77 + t * (L ? 2.6 : 2.1), r = i < 6 ? .22 : .41; p.position.set(-.3 + Math.cos(a) * r, 1.05 + (i < 6 ? .22 : 0) + (i % 3) * .1 + Math.abs(Math.sin(t * 6 + i * 2)) * .07 * sp, Math.sin(a) * r); p.rotation.set(i + t * 5, i * 2 + t * 3, i * 3); }); pose();
+  return Object.assign(M, { run: false, still() {}, action() { this.run = !this.run; }, explodeHook(e) { cut.mesh.visible = e < .04; }, tick(dt) { sp = K.lerp(sp, this.run ? 1 : 0, Math.min(1, dt * 2.5)); t += dt * sp; pl.rotation.y = -t * 3; if (sp > .01) pose(); if (sp > .4) cut.emit(20, dt); cut.tick(dt); }, get busy() { return this.run || sp > .01; } });
+}

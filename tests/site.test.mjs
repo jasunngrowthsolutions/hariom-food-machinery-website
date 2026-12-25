@@ -1,0 +1,56 @@
+// Runs against `npm run preview`. Usage: node tests/site.test.mjs [a11y|flows|content|scene]
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { MACHINES, GENERAL } from '../data/machines.js';
+const require = createRequire(import.meta.url); let pw; try { pw = require('playwright'); } catch { pw = createRequire('/usr/local/lib/node_modules/')('playwright'); }
+const BASE = process.env.BASE || 'http://127.0.0.1:4173', only = process.argv[2], paths = ['/', ...MACHINES.map((m) => `/machines/${m.slug}/`)];
+let pass = 0, fail = 0; const ok = (c, n, d = '') => { c ? pass++ : (fail++, console.log('FAIL', n, d)); };
+const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const open = async (path, o = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...o }); const p = await c.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && p.errs.push(m.text())); p.on('response', (r) => r.status() >= 400 && p.errs.push(`${r.status()} ${r.url()}`)); await p.goto(BASE + path); return p; };
+const pool = async (list, n, fn) => { const q = [...list]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); };
+
+const suites = {
+  async a11y() { // axe rules, sideways overflow, console errors: every page on five screen sizes
+    const axe = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+    const jobs = [...paths, '/404.html'].flatMap((p) => [[360, 640], [390, 844], [820, 1180], [1440, 900], [1920, 1080]].map((v) => [p, v]));
+    await pool(jobs, 3, async ([path, [width, height]]) => {
+      const p = await open(path, { viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 }); await p.evaluate(axe);
+      const r = await p.evaluate(async () => ({ v: (await window.axe.run()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`), wide: document.documentElement.scrollWidth - innerWidth, over: [...document.querySelectorAll('h1,h2,h3,p,a,button,input,label')].filter((e) => { const q = e.getBoundingClientRect(); return q.width > 1 && (q.right > innerWidth + 1 || q.left < -1) && !e.closest('.picker,.skip'); }).map((e) => e.textContent.slice(0, 30)) }));
+      ok(!r.v.length, `axe ${width} ${path}`, r.v.join(' | ')); ok(r.wide <= 0 && !r.over.length, `overflow ${width} ${path}`, JSON.stringify(r.over)); ok(!p.errs.length, `console ${width} ${path}`, p.errs.join(' | ')); await p.context().close();
+    });
+  },
+  async content() { // business facts, WhatsApp messages and headings kept from the original site; no dead links
+    const text = (h) => h.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<br>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&rsquo;/g, '’').replace(/\s+/g, ' ');
+    const old = readFileSync(new URL('../backup/original-website.html', import.meta.url), 'utf8'), now = await (await fetch(BASE + '/')).text(), a = now.replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const links = new Set([...old.matchAll(/href="(https:\/\/wa\.me[^"]+|tel:[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))); links.forEach((l) => ok(a.includes(l), 'original contact link kept', decodeURIComponent(l)));
+    ['title', 'h2', 'h3'].forEach((t) => [...old.matchAll(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`, 'g'))].map((m) => text(m[1]).trim()).filter((h) => !/^0\d|Visit or Call|Send an Enquiry/.test(h)).forEach((h) => ok(text(now).includes(h) || text(now.match(/<title>.*<\/title>/)[0]).includes(h), `original ${t} kept`, h)));
+    ok(now.includes(old.match(/name="description" content="([^"]+)"/)[1]), 'meta description kept'); ['machines', 'find', 'why', 'contact'].forEach((id) => ok(now.includes(`id="${id}"`), `anchor #${id} kept`));
+    ['28/1, Powder Coating Gali', '452007', '9 AM – 8 PM', 'GST Registered Since 2017', '+91 91099 15793'].forEach((s) => ok(text(now).includes(s), 'fact kept', s));
+    const seen = new Set(), titles = new Set(); for (const path of paths) { const h = await (await fetch(BASE + path)).text(); titles.add(h.match(/<title>(.*?)<\/title>/)[1]); ok((h.match(/<h1/g) || []).length === 1, `one h1 ${path}`); [...h.matchAll(/(?:href|src)="(\/[^"#?]*)/g)].forEach((m) => seen.add(m[1])); } ok(titles.size === paths.length, 'unique titles');
+    await Promise.all([...seen].map(async (u) => { const r = await fetch(BASE + u, { redirect: 'manual' }); ok(r.status === 200, 'link works', `${r.status} ${u}`); }));
+  },
+  async flows() {
+    const p = await open('/'); const pop = () => p.evaluate(() => { window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; }); await pop();
+    await p.click('.menu'); ok(await p.getAttribute('.menu', 'aria-expanded') === 'true', 'menu opens'); await p.keyboard.press('Escape'); ok(await p.getAttribute('.menu', 'aria-expanded') === 'false', 'menu closes with Escape');
+    await p.click('.menu'); await p.click('#nav a[href="/#find"]'); await p.waitForTimeout(300); ok(new URL(p.url()).hash === '#find' && !(await p.evaluate(() => document.querySelector('#nav').classList.contains('open'))), 'menu link closes menu');
+    for (const [item, title] of [['Banana Chips', 'Banana Slicer BS-200'], ['Papad', 'Papad Making Machine'], ['Potato Chips', 'Potato Chips Making Machine'], ['Not Sure', 'We Will Help You Choose'], ['Sev and Namkeen', 'Hydraulic Sev Machine']]) for (const size of ['Small', 'Medium', 'Large']) { await p.check(`input[name=item][value="${item}"]`, { force: true }); await p.check(`input[name=size][value="${size} Production"]`, { force: true }); const href = decodeURIComponent(await p.getAttribute('#reco-wa', 'href')); ok(await p.textContent('#reco-title') === title && href.includes(`I want to make ${item}. My production size is ${size} Production.`), `finder ${item} ${size}`, href); }
+    await p.click('#enquiry-form button[type=submit]'); ok(await p.evaluate(() => document.activeElement.name) === 'name' && (await p.$$('.err:not([hidden])')).length === 4, 'empty form shows four errors and focuses the first');
+    await p.fill('[name=name]', 'Test & Buyer'); await p.fill('[name=phone]', '12345'); await p.fill('[name=city]', 'Ujjain'); await p.selectOption('[name=machine]', 'Banana Slicer BS-200'); await p.click('#enquiry-form button[type=submit]'); ok((await p.$$('.err:not([hidden])')).length === 1, 'short phone number refused');
+    await p.fill('[name=phone]', '98765 43210'); await p.fill('[name=need]', '40 kg a day'); await p.click('#enquiry-form button[type=submit]'); const u = (await p.evaluate(() => window.__o))[0] || ''; const t = new URL(u || 'http://x').searchParams.get('text');
+    ok(t === 'Hello Hariom Food Machinery & Tools, I want to enquire about a machine.\nName: Test & Buyer\nPhone: 98765 43210\nCity: Ujjain\nMachine Required: Banana Slicer BS-200\nMy Production Requirement: 40 kg a day\nPlease share the available sizes and price.', 'WhatsApp message matches the original format', t); ok(await p.textContent('#draft') === t, 'draft shows exactly what is sent'); ok(!p.errs.length, 'no console errors', p.errs.join()); await p.context().close();
+    const m = await open('/machines/papad-making-machine/'); ok(await m.inputValue('[name=machine]') === 'Papad Making Machine', 'machine preselected'); await m.context().close();
+    const n = await open('/', { javaScriptEnabled: false }); ok(await n.isVisible('h1') && await n.isVisible('.band-3 h3') && await n.isVisible('.film img'), 'readable without JavaScript'); ok(decodeURIComponent(await n.getAttribute('.bar .btn[target]', 'href')).endsWith(GENERAL), 'WhatsApp works without JavaScript'); await n.context().close();
+  },
+  async scene() { // the live 3D layer, forced on
+    await Promise.all([(async () => {
+      const p = await open('/?3d=on'); await p.waitForSelector('.film .slot.is-live', { timeout: 40000 }); ok(await p.isVisible('[data-pump]'), 'pump button appears'); const len = () => p.evaluate(() => window.__stage.M.strands.len + (window.__stage.M.strands.full ? 5 : 0)); await p.waitForTimeout(1500); const a = await len(); await p.click('[data-pump]'); await p.waitForTimeout(2500); ok(await len() !== a, 'pumping pushes sev', `${a} ${await len()}`);
+      const at = async (sel, f) => { await p.evaluate(([s, f]) => { const r = document.querySelector(s).getBoundingClientRect(); scrollTo({ top: r.top + scrollY + r.height * f, behavior: 'instant' }); }, [sel, f]); await p.waitForTimeout(3000); };
+      await at('.scene-apart', .3); ok(await p.evaluate(() => document.querySelector('.film .tags').classList.contains('on')), 'part names appear when apart'); await at('.scene-dies', .3); await p.click('[data-mode="Papdi"]'); ok(await p.evaluate(() => window.__stage.M.mode) === 'Papdi', 'die changes');
+      const cut = () => p.evaluate(() => window.__stage.M.root.children.find((o) => o.isInstancedMesh) && [...document.querySelectorAll('.cutting li')].findIndex((l) => l.classList.contains('now'))); await at('.cutting', .03); await p.waitForSelector('.cutting .slot.is-live', { timeout: 20000 }); const c0 = await cut(); await at('.cutting', .7); const c1 = await cut(); await at('.cutting', .03); ok(c0 === 0 && c1 === 2 && await cut() === 0, 'potato cutting follows scroll both ways', `${c0} ${c1}`);
+      ok(await p.evaluate(() => document.querySelectorAll('canvas').length) === 1, 'one canvas for the page'); ok(!p.errs.length, 'no console errors in 3D', p.errs.join()); await p.context().close();
+    })(), ...[0, 1].map(async (k) => { for (const m of MACHINES.filter((_, i) => i % 2 === k)) { const p = await open(`/machines/${m.slug}/?3d=on`); await p.waitForSelector('.slot.is-live', { timeout: 40000 }); await p.waitForTimeout(700); await p.click('[data-apart]'); await p.waitForFunction(() => window.__stage.explode > .9, null, { timeout: 15000 }); ok(await p.textContent('[data-apart]') === 'Put It Together' && (await p.$$('.tag')).length === Object.keys(m.parts).length, `takes apart ${m.slug}`); await p.click('[data-apart]'); await p.click('[data-act]'); await p.fill('[data-turn]', '90'); ok(await p.evaluate(() => Math.abs(window.__stage.yawT + 90 / 57.3) < .01), `turns ${m.slug}`); ok(!p.errs.length, `console 3D ${m.slug}`, p.errs.join()); await p.context().close(); } }),
+    (async () => { const p = await open('/machines/batch-fryer/?3d=on', { reducedMotion: 'reduce' }); await p.waitForSelector('.slot.is-live', { timeout: 40000 }); ok(await p.evaluate(() => window.__stage.M.run) === false, 'reduced motion: nothing plays by itself'); await p.context().close(); const q = await open('/'); await q.waitForTimeout(2500); ok(await q.evaluate(() => !document.querySelector('canvas')) && await q.isVisible('.film img') && await q.isHidden('[data-pump]'), 'no GPU: stills, no dead buttons'); await q.context().close(); })()]);
+  },
+};
+for (const k of only ? [only] : Object.keys(suites)) { const a = pass, b = fail; await suites[k](); console.log(`${k}: ${pass - a} passed, ${fail - b} failed`); }
+await browser.close(); process.exit(fail ? 1 : 0);
