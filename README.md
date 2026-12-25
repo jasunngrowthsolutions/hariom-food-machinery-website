@@ -22,3 +22,7 @@ Set `SITE_URL=https://your-domain` when building to add canonical links and a si
 To go back: open `backup/original-website.html`, or check out the first git commit.
 
 Licences: three.js MIT, GSAP Standard "no charge" licence, Anek Latin SIL OFL 1.1. All 3D models and images are original.
+
+## Sample link
+
+`docs/` holds the one-file sample for GitHub Pages (Settings, Pages, branch `main`, folder `/docs`). It is marked noindex so the sample stays out of search results. After `npm run single`, copy the new preview file to `docs/index.html` and keep the noindex tag.
