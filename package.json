@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "single": "vite build && node build/single-file.mjs"
+    "single": "vite build && node build/single-file.mjs",
+    "sample": "SAMPLE=1 vite build && node build/sample.mjs"
   },
   "keywords": [],
   "author": "",

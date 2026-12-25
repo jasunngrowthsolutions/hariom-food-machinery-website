@@ -16,7 +16,7 @@ const home = read('dist/index.html');
 writeFileSync('preview/Hariom-Food-Machinery-Preview.html', `<!doctype html>
 <html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${pages[''][0]}</title>${home.match(/<meta name="description"[^>]*>/)[0]}<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(read('public/favicon.svg'))}"><style>${css}</style></head><body><script>
 const P=${J(pages)},I=${J(img)};
-const key=()=>location.hash.startsWith('#/')?location.hash.slice(2):'',now=P[key()]?key():'',[t,b]=P[now];document.title=t.replace(/&amp;/g,'&');
+const key=()=>location.hash.startsWith('#/')?location.hash.slice(2):'',now=P[key()]?key():'',[t,b]=P[now];try{if(!now&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!sessionStorage.getItem('seen')&&!location.hash)document.documentElement.classList.add('intro-on')}catch{}document.title=t.replace(/&amp;/g,'&');
 const d=new DOMParser().parseFromString(b,'text/html').body;for(const a of d.attributes)document.body.setAttribute(a.name,a.value);
 d.querySelectorAll('[data-img]').forEach(e=>{e.src=I[e.dataset.img];e.removeAttribute('loading')});document.body.append(...d.childNodes);window.__img=I;
 history.scrollRestoration='manual';addEventListener('hashchange',()=>{if(key()!==now)location.reload()});

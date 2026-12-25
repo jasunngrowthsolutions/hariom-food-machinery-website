@@ -20,6 +20,6 @@ export default function () {
   return Object.assign(M, { run: false,
     // the scroll section: one number drives feed, wheel and falling chips
     scrub(p) { this.scrubbed = true; f = p * 3.2; wheel.rotation.z = -p * 46; pose(); spuds.forEach((s) => s.scale.setScalar(p > .93 ? Math.max(0, 1 - (p - .93) / .05) : 1)); loose.forEach((q) => { q.visible = true; }); cut.scrub(K.clamp((p - .08) / .9)); },
-    release() { cut.p.forEach((q, i) => { cut.p[i] = cut.rest(i); }); cut.write(); spuds.forEach((q) => q.scale.setScalar(1)); },
+    release() { this.scrubbed = false; cut.unscrub(); spuds.forEach((q) => q.scale.setScalar(1)); },
     shot(p) { const a = K.ease(K.clamp(p / .35)), b = K.ease(K.clamp((p - .42) / .4)); return { c: [K.lerp(-.05, .5, b), K.lerp(1.28, .55, b) , K.lerp(.6, .75, b)], r: K.lerp(K.lerp(1.75, 1.0, a), 1.05, b), yaw: K.lerp(K.lerp(0, -.5, a), .12, b), pitch: K.lerp(0, .16, b) }; }, still() {}, action() { this.run = !this.run; }, explodeHook(e) { cut.mesh.visible = e < .04; }, tick(dt) { if (this.scrubbed) return; sp = K.lerp(sp, this.run ? 1 : 0, Math.min(1, dt * 2.5)); wheel.rotation.z -= dt * 13 * sp; f += dt * .4 * sp; if (sp > .01) pose(); if (sp > .4) cut.emit(44, dt); cut.tick(dt); }, get busy() { return this.run || sp > .01; } });
 }

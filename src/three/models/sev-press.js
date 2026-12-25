@@ -34,12 +34,13 @@ export default function () {
   let plate;
   const strands = new K.Strands(m.dough, { drop: .7, coil: .3, max: 5.2 }); strands.group.position.y = .845; M.root.add(strands.group);
   M.part('tray', [0, 0, 0], [.5, .16, .3], live(lathe([[0, .12], [.46, .12], [.6, .2], [.61, .2], [.61, .212], [.6, .212], [.45, .135], [0, .135]], m.polished, [0, 0, 0], null, 64, true)));
-  let pos = 0, target = 0, tPump = 0, lv = 0, refill = false, exploded = 0;
+  let pos = 0, target = 0, tPump = 0, lv = 0, refill = false, exploded = 0, rest = 0, queued = false, swap = 0;
   const apply = () => {
     const y = -pos * .4; slide.position.y = y; rod.position.y = y; const b = 2.88 + y, L = 3.18 - b; piston.scale.y = L; piston.position.y = b + L / 2;
     sp.forEach((s) => { s.position.y = 2.14 + y; s.scale.y = 3.16 - 2.14 - y; });
     const top = 1.425 + y, h = Math.max(.02, top - .9); load.scale.y = h; load.position.y = .9 + h / 2;
-    lever.rotation.z = -Math.sin(lv * Math.PI) * .5;
+    lever.rotation.z = -Math.sin(lv * lv * Math.PI) * .62;
+    if (plate) { const k = swap * swap; plate.position.y = .87 - Math.sin(k * Math.PI) * .16; plate.rotation.z = k * 3.2; }
   };
   const setMode = (name) => {
     const d = DIES[name]; if (!d) return; if (plate) { die.remove(plate); plate.geometry.dispose(); }
@@ -49,19 +50,23 @@ export default function () {
   };
   setMode('Ratlami Sev'); M.finish(); apply();
   return Object.assign(M, {
-    setMode, strands, run: false,
-    action() { if (!refill) { target = Math.min(1, target + .2); tPump = 1; } },
-    still() { strands.settle(.55); pos = target = .35; apply(); },
+    strands, run: false, hold: false,
+    setMode(name) { setMode(name); swap = 1; },
+    // one stroke: the lever and the sev move on the very next frame
+    action() { if (refill) { queued = true; return; } target = Math.min(1, target + .17); tPump = 1; rest = .5; },
+    still() { strands.settle(.55); pos = target = .35; tPump = lv = swap = 0; refill = queued = false; apply(); },
     explodeHook(e) { exploded = e; strands.group.visible = e < .04; },
     tick(dt) {
       if (exploded > .04) return;
-      if (this.run && tPump <= 0 && !refill) this.action();
-      if (tPump > 0) { tPump -= dt * .95; lv = Math.max(0, tPump); }
-      if (refill) { pos -= dt * .9; if (pos <= 0) { pos = target = 0; refill = false; } } else {
-        const before = pos; pos = Math.min(target, pos + dt * .2); strands.push((pos - before) * 5.3); if (pos >= .995) refill = true;
+      if (swap > 0) swap = Math.max(0, swap - dt * 2.2);
+      if (tPump > 0) { tPump = Math.max(0, tPump - dt * 2.3); lv = tPump; }
+      else if (!refill) { if (this.hold) this.action(); else if (this.run && (rest -= dt) <= 0) this.action(); }
+      if (refill) { pos -= dt * 2.4; if (pos <= 0) { pos = target = 0; refill = false; if (queued || this.hold) { queued = false; this.action(); } } } else {
+        const before = pos; pos = target - (target - pos) * Math.exp(-dt * 7); if (target - pos < .0008) pos = target; strands.push((pos - before) * 5.3); if (pos >= .985) refill = true;
       }
       strands.tick(dt); apply();
     },
-    get busy() { return this.run || refill || tPump > 0 || pos < target || strands.falling > 0; },
+    get casts() { return pos; },
+    get busy() { return this.run || this.hold || refill || tPump > 0 || swap > 0 || pos !== target || strands.falling > 0; },
   });
 }

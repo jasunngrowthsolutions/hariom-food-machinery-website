@@ -1,7 +1,7 @@
-<!doctype html><title>lab</title><style>body{margin:0}#s{width:900px;height:900px;position:relative}canvas{width:100%;height:100%;display:block}</style><div id="s"></div>
+<!doctype html><title>lab</title><style>body{margin:0}#s{width:900px;height:900px;position:relative}canvas{display:block;position:absolute;left:0;top:0}</style><div id="s"></div>
 <script type="module">
 import {Stage} from '/src/three/stage.js';
 const st=window.st=new Stage({still:true});st.dpr=1;const s=document.getElementById('s');
 window.shot=async(key,field,{run=0,explode=0,mode,still}={})=>{s.style.background=field;const M=await st.show(s,key,field);if(mode)M.setMode?.(mode);if(still)M.still();
-if(run){M.action();if('run'in M)M.run=true;for(let i=0;i<run*30;i++)M.tick(1/30)}st.explode=st.explodeT=explode;M.setExplode(explode);M.explodeHook?.(explode);M.run=false;st.render();return st.r.info.render};
+if(run){M.action();if('run'in M)M.run=true;for(let i=0;i<run*30;i++)M.tick(1/30)}st.v.explode=st.t.explode=explode;st.pose(true);M.run=false;st.r.shadowMap.needsUpdate=true;st.render();return st.r.info.render};
 window.ready=1</script>

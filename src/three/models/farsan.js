@@ -21,7 +21,7 @@ export default function () {
   screw.add(cyl(.19, .022, m.brass, [0, 0, 0]), [0, 1, 2].map((i) => box(.16, .02, .03, m.steel, [Math.cos(i * 2.094) * .09, -.02, Math.sin(i * 2.094) * .09], [0, -i * 2.094, 0]))[0]);
   head.add(arm([pipe(.24, .06, .05, m.steel, [-.88, -.42, 0]), tube([[-.66, -.42, 0], [-.55, -.42, .06], [-.52, -.38, .1]], .014, m.polished), tube([[-1.1, -.42, 0], [-1.2, -.42, .06], [-1.23, -.38, .1]], .014, m.polished), screw]));
   M.part('tray', [0, 0, 0], [-1.3, .9, .2], lathe([[0, 0], [.4, 0], [.5, .2], [.52, .2], [.52, .215], [.49, .215], [.39, .015], [0, .015]], m.polished, [-.98, .72, 0], null, 64, true), box(.62, .03, .62, m.steel, [-.98, .7, 0]), [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(.04, .7, .04, m.steel, [-.98 + a * .28, .35, b * .28])));
-  const bits = new K.Pieces(new THREE.CapsuleGeometry(.016, .13, 3, 7), m.dough, 380, { from: [-.96, 1.68, 0], vel: [0, 0, 0], floor: .75, pile: [-.98, 0], spread: .4, jitter: .22, height: .22 }); M.root.add(bits.mesh); bits.shape([1, 1, 1]);
+  const bits = new K.Pieces(new THREE.CapsuleGeometry(.018, .13, 1, 5), m.dough, 300, { from: [-.96, 1.68, 0], vel: [0, 0, 0], floor: .75, pile: [-.98, 0], spread: .4, jitter: .22, height: .22 }); M.root.add(bits.mesh); bits.shape([1, 1, 1]);
   M.finish(); let sp = 0;
   return Object.assign(M, { run: false, still() {}, explodeHook(e) { bits.mesh.visible = e < .04; }, action() { this.run = !this.run; },
     tick(dt) { sp = K.lerp(sp, this.run ? 1 : 0, Math.min(1, dt * 2.5)); pul.forEach(([p, r]) => { p.rotation.y -= dt * 5 * r * sp; }); screw.rotation.y -= dt * 5 * sp; if (sp > .4) bits.emit(60 * sp, dt); bits.tick(dt); }, get busy() { return this.run || sp > .01; } });

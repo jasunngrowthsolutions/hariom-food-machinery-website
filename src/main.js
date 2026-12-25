@@ -1,4 +1,5 @@
 // Page behaviour that must work without 3D: menu, finder, enquiry form, hours.
+import { runIntro } from './intro.js';
 import { FINDER, HELLO, COMPANY, bySlug } from '../data/machines.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const waLink = (t) => `https://wa.me/${COMPANY.wa}?text=${encodeURIComponent(t)}`;
@@ -21,9 +22,11 @@ $$('[data-picker]').forEach((p) => p.addEventListener('click', (e) => {
 const finder = $('.finder');
 if (finder) {
   const box = $('.finder-a'), set = (id, t) => { $(id).textContent = t; };
+  // the picture and the live 3D machine follow the answer
+  const pic = $('#reco-img'), slot = pic.closest('.slot'), swap = (slug) => { pic.src = window.__img?.[slug] || pic.src.replace(/[^/]+$/, `${slug}-640.webp`); slot.dataset.model = slug; slot.dataset.field = bySlug[slug].field; slot.dispatchEvent(new CustomEvent('swap', { bubbles: true })); };
   const render = () => {
     const item = $('input[name=item]:checked').value, size = $('input[name=size]:checked').value, r = FINDER.items[item];
-    box.dataset.size = size; box.style.setProperty('--field', bySlug[r.slug].field); $('#reco-img').src = window.__img?.[r.slug] || `/img/${r.slug}-640.webp`;
+    box.dataset.size = size; box.style.setProperty('--field', bySlug[r.slug].field); swap(r.slug);
     set('#reco-title', r.title); set('#reco-why', r.why); set('#reco-size-label', size); set('#reco-size', FINDER.sizes[size]); set('#reco-ask', r.ask);
     $('#reco-wa').href = waLink(`${HELLO}I want to make ${item}. My production size is ${size}. Please suggest the right machine and size, and share the price. My daily production requirement is: `);
   };
@@ -68,6 +71,7 @@ const capable = () => {
     const info = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     gl.getExtension('WEBGL_lose_context')?.loseContext(); return !/swiftshader|llvmpipe|software|basic render/i.test(name); } catch { return false; }
 };
-const start = () => { if ($('.slot')) import('./scenes.js').then((m) => m.start(capable())).catch((e) => console.warn('3D view unavailable', e)); };
+const intro = runIntro();
+const start = () => { if ($('.slot')) import('./scenes.js').then((m) => m.start(capable(), { forced: q === 'on', intro })).catch((e) => { console.warn('3D view unavailable', e); intro?.leave(); }); };
 const soon = () => (window.requestIdleCallback ? requestIdleCallback(start, { timeout: 1200 }) : setTimeout(start, 200));
-document.readyState === 'complete' ? soon() : addEventListener('load', soon);
+if (intro) requestAnimationFrame(() => setTimeout(start, 0)); else if (document.readyState === 'complete') soon(); else addEventListener('load', soon);
